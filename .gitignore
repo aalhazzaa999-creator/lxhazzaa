@@ -23,3 +23,6 @@ public/data/phylogeny/mt-database/
 
 public/data/phylogeny/ftdna-reference.json
 public/data/phylogeny/ftdna-aliases.json
+
+# Owner-only split output from scripts/split-project-samples.mjs (contains personal data)
+private-split/
