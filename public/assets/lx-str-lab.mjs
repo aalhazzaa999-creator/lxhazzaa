@@ -22,8 +22,10 @@ function vote(list,field,threshold){
 export function analyze(input,kit,ancestor=''){
  const parsed=parseSTR(JSON.stringify(input)).target;
  if(parsed.snpVerified||parsed.confirmedSnp)throw Error('العينة مؤكدة بالفعل');
- const q=normalizeMarkers(parsed.markers),keys=Object.keys(q),ix=keys.map(k=>lib.names.indexOf(k));
- if(keys.length<12||ix.includes(-1))throw Error('يلزم 12 موضعًا صالحًا على الأقل');
+ const q=normalizeMarkers(parsed.markers),allKeys=Object.keys(q);
+ // Markers absent from the reference panel are skipped and reported, never silently compared against the wrong column.
+ const keys=allKeys.filter(k=>lib.names.includes(k)),ix=keys.map(k=>lib.names.indexOf(k)),i1=lib.names.indexOf('DYS389I');
+ if(keys.length<12)throw Error('يلزم 12 موضعًا صالحًا موجودًا في المرجع على الأقل');
  const rows=[],min=Math.max(12,Math.ceil(keys.length*.7)),id=String(kit||parsed.kitId||'').trim().toUpperCase();
  if(!id)throw Error('أدخل رقم العينة لاستبعادها من المراجع');
  if(parsed.kitId&&String(parsed.kitId).trim().toUpperCase()!==id)throw Error('رقم العينة مختلف');
@@ -35,7 +37,7 @@ export function analyze(input,kit,ancestor=''){
    const i=ix[j],s=cells[i],a=q[keys[j]];if(!s||s.includes('.'))continue;
    let diff=0;
    if(a.length===1){let x=Number(s);if(!Number.isInteger(x)||x<1)continue;
-    if(keys[j]==='DYS389II'){const b=Number(cells[8]);if(!Number.isInteger(b)||b<1||x<=b)continue;x-=b}
+    if(keys[j]==='DYS389II'){if(i1<0)continue;const b=Number(cells[i1]);if(!Number.isInteger(b)||b<1||x<=b)continue;x-=b}
     diff=Math.abs(x-a[0]);
    }else{let b=s.split('-').map(Number).sort((x,y)=>x-y);if(b.length!==a.length||b.some(x=>!Number.isInteger(x)||x<1))continue;diff=a.reduce((tot,x,h)=>tot+Math.abs(x-b[h]),0)}
    n++;d+=diff;w+=lib.rates[i];wd+=diff*lib.rates[i];
@@ -48,7 +50,7 @@ export function analyze(input,kit,ancestor=''){
  const simple=top('d'),weighted=top('w');
  const common=vote(simple,'d',.9),candidate=vote(simple,'d',.7),alt=vote(weighted,'w',.7);
  const route=candidate?simple.find(x=>x.path.includes(candidate)).path:[];
- return {count:rows.length,typed:keys.length,common,candidate,alt,route:route.slice(0,route.indexOf(candidate)+1),near:simple.map(r=>({kit:r.k,branch:r.path.at(-1),n:r.n,d:+r.d.toFixed(4)}))};
+ return {count:rows.length,typed:keys.length,missingFromReference:allKeys.length-keys.length,common,candidate,alt,route:route.slice(0,route.indexOf(candidate)+1),near:simple.map(r=>({kit:r.k,branch:r.path.at(-1),n:r.n,d:+r.d.toFixed(4)}))};
 }
 if(typeof self!=='undefined')self.onmessage=async({data})=>{try{
  if(data.bytes){const stream=new Blob([data.bytes]).stream().pipeThrough(new DecompressionStream('gzip'));setup(await new Response(stream).json());self.postMessage({ready:lib.rows.length});return}

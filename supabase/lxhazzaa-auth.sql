@@ -17,5 +17,5 @@ end $$;
 create trigger lx_new_user after insert on auth.users for each row execute function public.lx_create_profile();
 -- Owner role must be assigned manually AFTER verifying ownership of the email account.
 -- Example (execute only after verification): UPDATE public.profiles SET role='owner'
--- WHERE id=(SELECT id FROM auth.users WHERE email='lxhazzaa@gmail.com' AND email_confirmed_at IS NOT NULL);
+-- WHERE id=(SELECT id FROM auth.users WHERE email='<OWNER_EMAIL>' AND email_confirmed_at IS NOT NULL);
 -- Later admin operations should use authenticated server-side functions with owner-only checks.

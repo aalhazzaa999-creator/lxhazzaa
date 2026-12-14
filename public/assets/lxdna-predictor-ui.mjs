@@ -8,12 +8,22 @@ async function loadProjectReferences(){
  const auth=window.LXAuth,user=auth?.getUser();if(auth?.getRole()!=='owner'||!user||projectReferenceLoading)return;
  projectReferenceLoading=true;const uid=user.id;
  try{
-  const {data,error}=await auth.client.from('lx_dna_project_reference').select('payload').eq('snp_confirmed',true).gte('marker_loci',12).order('kit_id').range(0,999);
-  if(error)throw Error('تعذر تحميل مرجع المشاريع الخاص');if(window.LXAuth.getUser()?.id!==uid||window.LXAuth.getRole()!=='owner')return;
+  // Page through every eligible row; a single range() silently capped the reference at 1000 records.
+  const PAGE=1000,MAX_RECORDS=10000,all=[];
+  for(let from=0;;from+=PAGE){
+   const {data,error}=await auth.client.from('lx_dna_project_reference').select('payload').eq('snp_confirmed',true).gte('marker_loci',12).order('kit_id').range(from,from+PAGE-1);
+   if(error)throw Error('تعذر تحميل مرجع المشاريع الخاص');if(window.LXAuth.getUser()?.id!==uid||window.LXAuth.getRole()!=='owner')return;
+   all.push(...(data||[]));
+   if(!data||data.length<PAGE)break;
+   if(all.length>=MAX_RECORDS)throw Error('المرجع يتجاوز '+MAX_RECORDS+' سجلًا؛ قسّمه قبل التحليل');
+  }
+  const data=all;
   const records=(data||[]).map(({payload:r})=>({kitId:r.kitId,haplogroup:r.haplogroup,snpVerified:r.snpVerified,markers:r.markers}));
   if(!records.length)throw Error('لا توجد مراجع مؤكدة ذات 12 موضعًا مقروءًا على الأقل');
   const source={title:'المشاريع الستة المصرح بها — تأكيد SNP الأخضر في FTDNA',url:'https://www.familytreedna.com/public/Alarab?iframe=ydna-results-overview',version:'ftdna-projects-20261109-v1',date:'2026-11-09'};
-  refs.value=JSON.stringify({schemaVersion:1,source,records});fillSource(source);$('predictorTree').value='ftdna';projectReferenceOwner=uid;
+  const serialized=JSON.stringify({schemaVersion:1,source,records});
+  if(serialized.length>5*1024*1024)throw Error('المرجع أكبر من الحد الحالي 5MB ('+records.length+' سجلًا)؛ لن يُحمَّل جزئيًا');
+  refs.value=serialized;fillSource(source);$('predictorTree').value='ftdna';projectReferenceOwner=uid;
   show('حُمّل '+records.length+' مرجعًا مؤكدًا من المشاريع المصرّح بها. الماركرات المتاحة جزئية بسبب قص PDF، والنتائج تقديرية وتحتاج تدقيقًا.');
  }catch(e){show(e.message,'error');}finally{projectReferenceLoading=false;}
 }

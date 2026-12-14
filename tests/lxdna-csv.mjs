@@ -12,3 +12,7 @@ test('single individual marker headers and duplicate aliases',()=>{assert.equal(
 test('arbitrary full web tables and unsupported multi-copy layout are rejected',()=>{assert.throws(()=>importProjectCSV('Name,Country\nA,SA'));assert.throws(()=>importProjectCSV(headers.replace('DYS385','DYS385a')+'\n'+row));});
 
 test('vertical individual marker/value CSV is supported without losing repeated rows',()=>{assert.equal(selectTargetCSV('Marker,Value\nDYS393,13\nDYS390,24').markers.DYS390[0],24);assert.throws(()=>selectTargetCSV('Marker,Value\nDYS393,13\nDYS393,14'),/مكرر/);});
+test('unknown marker-looking columns fail loudly instead of being dropped',()=>{
+ assert.throws(()=>importProjectCSV(headers.replace('DYS458','DYS458x')+'\n'+row),/غير معروفة/);
+ assert.throws(()=>selectTargetCSV('DYS393,DYS385a\n13,11'),/غير معروفة/);
+});

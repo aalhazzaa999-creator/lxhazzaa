@@ -11,8 +11,10 @@ export function readTable(text){
  return {headers,rows};
 }
 const key=s=>s.toLowerCase().replace(/[\s_#-]/g,'');
+// Marker-looking columns that the importer does not recognise must fail loudly, never be dropped silently.
+function rejectUnknownMarkers(headers){const bad=headers.filter(h=>/^(DYS|DYF|CDY|Y-?GATA|GATA)/i.test(h.trim())&&!markerName(h));if(bad.length)throw Error('ماركرات غير معروفة أو مرادفات غير مدعومة: '+bad.join('، ')+'؛ عدّل العناوين إلى الاسم القياسي');}
 export function importProjectCSV(text){
- const {headers,rows}=readTable(text),markers=headers.map(markerName),kit=headers.findIndex(h=>['kit','kitid','kitnumber','sampleid'].includes(key(h))),hap=headers.findIndex(h=>['haplogroup','snp','terminalsnp'].includes(key(h))),verified=headers.findIndex(h=>key(h)==='snpverified');
+ const {headers,rows}=readTable(text);rejectUnknownMarkers(headers);const markers=headers.map(markerName),kit=headers.findIndex(h=>['kit','kitid','kitnumber','sampleid'].includes(key(h))),hap=headers.findIndex(h=>['haplogroup','snp','terminalsnp'].includes(key(h))),verified=headers.findIndex(h=>key(h)==='snpverified');
  if(kit<0)throw Error('أضف عمود kitId أو Kit Number؛ لا تستخدم الاسم بدل رقم العينة');
  if(markers.filter(Boolean).length<12)throw Error('يلزم 12 موضع STR مسمى على الأقل؛ لا نخمّن ترتيب الأعمدة');
  const seen=new Set();return rows.map((r,i)=>{
@@ -23,7 +25,7 @@ export function importProjectCSV(text){
  });
 }
 export function selectTargetCSV(text,kitId=''){
- const {headers,rows}=readTable(text);
+ const {headers,rows}=readTable(text);rejectUnknownMarkers(headers);
  if(headers.length===2&&['marker','locus'].includes(key(headers[0]))&&['value','allele','result'].includes(key(headers[1]))){const seen=new Set(),m={};for(const [name,value] of rows){const k=markerName(name);if(!k||seen.has(k))throw Error('ماركر غير مدعوم أو مكرر: '+name);seen.add(k);m[k]=value.trim()||null;}return parseSTR(JSON.stringify({markers:m})).target;}
  if(headers.every(h=>markerName(h))){if(new Set(headers.map(markerName)).size!==headers.length)throw Error('ماركر مكرر أو مرادف مكرر');if(rows.length!==1)throw Error('ملف الفرد يحتوي أكثر من صف؛ أضف kitId واختر رقم عينتك');return parseSTR(JSON.stringify({markers:Object.fromEntries(headers.map((h,i)=>[h,rows[0][i].trim()||null]))})).target;}
  const records=importProjectCSV(text),selected=kitId?records.filter(r=>r.kitId===kitId.trim()):records;

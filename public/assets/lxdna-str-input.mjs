@@ -3,6 +3,9 @@ export const ORDER = 'DYS393 DYS390 DYS19 DYS391 DYS385 DYS426 DYS388 DYS439 DYS
 export const COPIES = {DYS385:2,DYS459:2,DYS464:4,YCAII:2,CDY:2,DYF395S1:2,DYS413:2};
 const aliases = new Map(ORDER.map(x=>[x.replace(/[-_\s.]/g,''),x]));
 aliases.set('DYS394','DYS19');
+// Common export names for the two DYS389 segments.
+aliases.set('DYS3891','DYS389I');
+aliases.set('DYS3892','DYS389II');
 export const markerName = name => aliases.get(String(name).toUpperCase().replace(/[-_\s.]/g,'')) || null;
 export function parseAllele(value) {
  const s=Array.isArray(value)?value.join('-'):String(value).trim();

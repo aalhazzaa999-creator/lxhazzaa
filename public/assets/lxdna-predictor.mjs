@@ -80,14 +80,16 @@ function sameRecord(a,b){
   return JSON.stringify(a.path)===JSON.stringify(b.path) &&
     JSON.stringify(Object.entries(a.markers).sort())===JSON.stringify(Object.entries(b.markers).sort());
 }
+const normKit = v => String(v ?? "").trim().toUpperCase();
 function makeRefs(references, knownAncestor, warnings, targetKit) {
-  const byKit=new Map(), excluded=new Set();
+  const byKit=new Map(), excluded=new Set(), target=normKit(targetKit);
+  let skipped=0, selfExcluded=0;
   for(const raw of references) {
-    if(raw?.snpVerified!==true)continue;
+    if(raw?.snpVerified!==true){skipped++;continue;}
     const kit=String(raw.kitId||"").trim();
     const path=pathOf(raw), markers=normalizeMarkers(raw.markers);
-    if(!kit||!path||Object.keys(markers).length<12)continue;
-    if(targetKit && kit===targetKit)continue;
+    if(!kit||!path||Object.keys(markers).length<12){skipped++;continue;}
+    if(target && normKit(kit)===target){selfExcluded++;continue;}
     const ref={kitId:kit,path,markers};
     if(excluded.has(kit))continue;
     if(byKit.has(kit)&&!sameRecord(byKit.get(kit),ref)){
@@ -95,6 +97,8 @@ function makeRefs(references, knownAncestor, warnings, targetKit) {
       warnings.push("Excluded conflicting duplicate kit "+kit);
     }else byKit.set(kit,ref);
   }
+  if(skipped)warnings.push(skipped+" references skipped: unverified, missing kit, invalid path or fewer than 12 markers");
+  if(selfExcluded)warnings.push(selfExcluded+" reference record(s) matching the target kit were excluded");
   return [...byKit.values()].filter(r=>!knownAncestor||r.path.includes(knownAncestor));
 }
 /**
@@ -114,7 +118,7 @@ export function predictYSTR({target, references=[], knownAncestor=null, mutation
   }
   if(typed<12) return empty("At least 12 valid common Y-STR markers are required.",{matchedLoci:typed});
   if(!Array.isArray(references)||references.length>100000) return empty("Invalid or oversized reference collection.");
-  const refs=makeRefs(references,ancestor,warnings,String(target?.kitId||" ").trim());
+  const refs=makeRefs(references,ancestor,warnings,String(target?.kitId||"").trim());
   const neighbors=refs.map(ref=>{
     const d=compareNormalized(markers,ref.markers,mutationRates);
     return {...ref,...d};

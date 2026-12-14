@@ -81,3 +81,6 @@ test("Short reference paths cannot inflate support by abstaining at deeper level
 
 test('marker names bind values regardless of object order; swapped loci are not realigned',()=>{const reversed=Object.fromEntries(Object.entries(base).reverse());assert.equal(compareSTR(base,reversed).distance,0);const swapped={...base,DYS393:base.DYS390,DYS390:base.DYS393};assert(compareSTR(base,swapped).distance>0);assert.equal(compareSTR({DYS393:13},{DYS390:13}).overlap,0);});
 test('direct engine input excludes alias collisions and incorrect copy counts',()=>{const r=normalizeMarkers({DYS19:14,DYS394:14,DYS385:11,DYS459:'9-10-11',DYS393:13});assert.equal(r.DYS19,undefined);assert.equal(r.DYS385,undefined);assert.equal(r.DYS459,undefined);assert.deepEqual(r.DYS393,[13]);});
+test('target self-match is excluded even when the stored kit id differs only in letter case',()=>{
+ const m=Object.fromEntries(['DYS393','DYS390','DYS19','DYS391','DYS385','DYS426','DYS388','DYS439','DYS389I','DYS392','DYS389II','DYS458'].map(n=>[n,n==='DYS385'?[11,14]:[13]]));const r=predictYSTR({target:{kitId:'abc',markers:m},references:[{kitId:'ABC',path:['J-M172','J-M47'],snpVerified:true,markers:m}]});assert.equal(r.referenceKits,0);
+});

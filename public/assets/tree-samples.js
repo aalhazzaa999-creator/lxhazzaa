@@ -11,8 +11,12 @@
  }
  function publicId(r){return String(r.sampleId||r.geneticId||r.id||'');}
  function index(records,tree,type,{foreign=false}={}){
-  const byNode=new Map(),unplaced=[],seen=new Set();
-  for(const r of records){if(!r.id||seen.has(r.id))continue;seen.add(r.id);
+  const byNode=new Map(),unplaced=[];
+  // Keep the most developed observation per id, not the first one in array order.
+  const rank=r=>({developed:3,nondeveloped:2,unverified:1}[state(r).kind]||0)*1e6+(Number(r.availableMarkerSlots)||0);
+  const best=new Map();
+  for(const r of records){if(!r.id)continue;const c=best.get(r.id);if(!c||rank(r)>rank(c))best.set(r.id,r);}
+  for(const r of best.values()){
    const p=foreign?tree.foreign.find(r[type],r.yRoot):tree.placement?tree.placement(r[type],r.yRoot):tree.find(r[type],r.yRoot);
    if(!p.node){unplaced.push(r);continue;}
    const row={record:r,id:publicId(r),state:state(r),placement:p.status,terminalUnresolved:!!p.terminalUnresolved};
