@@ -83,7 +83,7 @@ function sameRecord(a,b){
 const normKit = v => String(v ?? "").trim().toUpperCase();
 function makeRefs(references, knownAncestor, warnings, targetKit) {
   const byKit=new Map(), excluded=new Set(), target=normKit(targetKit);
-  let skipped=0, selfExcluded=0;
+  let skipped=0, selfExcluded=0, mergedDuplicates=0;
   for(const raw of references) {
     if(raw?.snpVerified!==true){skipped++;continue;}
     const kit=String(raw.kitId||"").trim();
@@ -92,12 +92,20 @@ function makeRefs(references, knownAncestor, warnings, targetKit) {
     if(target && normKit(kit)===target){selfExcluded++;continue;}
     const ref={kitId:kit,path,markers};
     if(excluded.has(kit))continue;
-    if(byKit.has(kit)&&!sameRecord(byKit.get(kit),ref)){
-      byKit.delete(kit);excluded.add(kit);
-      warnings.push("Excluded conflicting duplicate kit "+kit);
-    }else byKit.set(kit,ref);
+    const prior=byKit.get(kit);
+    if(!prior){byKit.set(kit,ref);continue;}
+    // Same kit, same branch path: keep the record with more readable loci (stable on ties).
+    if(JSON.stringify(prior.path)===JSON.stringify(ref.path)){
+      if(Object.keys(ref.markers).length>Object.keys(prior.markers).length)byKit.set(kit,ref);
+      if(!sameRecord(prior,ref))mergedDuplicates++;
+      continue;
+    }
+    // Same kit, conflicting branch: the kit cannot be trusted as a reference at all.
+    byKit.delete(kit);excluded.add(kit);
+    warnings.push("Excluded kit with conflicting branch calls "+kit);
   }
   if(skipped)warnings.push(skipped+" references skipped: unverified, missing kit, invalid path or fewer than 12 markers");
+  if(mergedDuplicates)warnings.push(mergedDuplicates+" duplicate record(s) with the same branch resolved to the most complete reading");
   if(selfExcluded)warnings.push(selfExcluded+" reference record(s) matching the target kit were excluded");
   return [...byKit.values()].filter(r=>!knownAncestor||r.path.includes(knownAncestor));
 }

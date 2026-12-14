@@ -84,3 +84,19 @@ test('direct engine input excludes alias collisions and incorrect copy counts',(
 test('target self-match is excluded even when the stored kit id differs only in letter case',()=>{
  const m=Object.fromEntries(['DYS393','DYS390','DYS19','DYS391','DYS385','DYS426','DYS388','DYS439','DYS389I','DYS392','DYS389II','DYS458'].map(n=>[n,n==='DYS385'?[11,14]:[13]]));const r=predictYSTR({target:{kitId:'abc',markers:m},references:[{kitId:'ABC',path:['J-M172','J-M47'],snpVerified:true,markers:m}]});assert.equal(r.referenceKits,0);
 });
+test('same kit on the same branch keeps the more complete reading',()=>{
+ const names=['DYS393','DYS390','DYS19','DYS391','DYS385','DYS426','DYS388','DYS439','DYS389I','DYS392','DYS389II','DYS458','DYS449','DYS437'];
+ const v=n=>n==='DYS385'?[11,14]:n==='DYS389II'?[29]:[13];
+ const full=Object.fromEntries(names.map(n=>[n,v(n)]));
+ const partial=Object.fromEntries(names.slice(0,12).map(n=>[n,v(n)]));
+ const r=predictYSTR({target:{kitId:'T',markers:full},references:[
+  {kitId:'K1',path:['J-M172','J-M47'],snpVerified:true,markers:full},
+  {kitId:'K1',path:['J-M172','J-M47'],snpVerified:true,markers:partial}]});
+ assert.equal(r.referenceKits,1);
+ assert.equal(r.neighbors[0].overlap,14);
+});
+test('same kit on conflicting branches is still excluded',()=>{
+ const m=Object.fromEntries(['DYS393','DYS390','DYS19','DYS391','DYS385','DYS426','DYS388','DYS439','DYS389I','DYS392','DYS389II','DYS458'].map(n=>[n,n==='DYS385'?[11,14]:[13]]));
+ const r=predictYSTR({target:{kitId:'T',markers:m},references:[ref('K2',['J-M172','J-M47']),{kitId:'K2',path:['J-M172','J-M67'],snpVerified:true,markers:m}]});
+ assert.equal(r.referenceKits,0);
+});
