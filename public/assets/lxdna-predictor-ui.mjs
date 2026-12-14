@@ -10,13 +10,13 @@ async function loadProjectReferences(){
  try{
   // Page through every eligible row; a single range() silently capped the reference at 1000 records.
   const PAGE=1000,MAX_RECORDS=10000,all=[];
-  for(let from=0;;from+=PAGE){
+  for(let from=0;from<=MAX_RECORDS;from+=PAGE){
    const {data,error}=await auth.client.from('lx_dna_project_reference').select('payload').eq('snp_confirmed',true).gte('marker_loci',12).order('kit_id').range(from,from+PAGE-1);
    if(error)throw Error('تعذر تحميل مرجع المشاريع الخاص');if(window.LXAuth.getUser()?.id!==uid||window.LXAuth.getRole()!=='owner')return;
    all.push(...(data||[]));
    if(!data||data.length<PAGE)break;
-   if(all.length>=MAX_RECORDS)throw Error('المرجع يتجاوز '+MAX_RECORDS+' سجلًا؛ قسّمه قبل التحليل');
   }
+  if(all.length>MAX_RECORDS)throw Error('المرجع يتجاوز '+MAX_RECORDS+' سجلًا؛ قسّمه قبل التحليل');
   const data=all;
   const records=(data||[]).map(({payload:r})=>({kitId:r.kitId,haplogroup:r.haplogroup,snpVerified:r.snpVerified,markers:r.markers}));
   if(!records.length)throw Error('لا توجد مراجع مؤكدة ذات 12 موضعًا مقروءًا على الأقل');
@@ -169,6 +169,7 @@ function displayLab(r){
  const row=tag(output,'div','','lx-row');
  for(const [title,value] of [['المحافظ',r.common],['أقرب العينات',r.candidate],['بأوزان تقديرية',r.alt]]){
  const a=tag(row,'article',title);tag(a,'bdi',value||'غير محسوم')}
+ if(r.missingFromReference)tag(output,'small','مواضع غير موجودة في المرجع واستُبعدت من المقارنة: '+r.missingFromReference+'.');
  tag(output,'small','ترجيح STR فقط. المحافظ يتطلب ٩٠٪ من وزن التصويت، والآخران ٧٠٪. ليست هذه نسب دقة. الأوزان تقديرية من بيانات المرجع.');
  const tabs=tag(output,'div','','lx-row'),pane=tag(output,'div','');
  const link=(p,v)=>{const a=tag(p,'a',v);a.dir='ltr';a.href='/lxdnatree/?dna=y&mutation='+encodeURIComponent(v);a.target='_blank';a.rel='noopener noreferrer'};

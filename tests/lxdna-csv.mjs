@@ -14,5 +14,13 @@ test('arbitrary full web tables and unsupported multi-copy layout are rejected',
 test('vertical individual marker/value CSV is supported without losing repeated rows',()=>{assert.equal(selectTargetCSV('Marker,Value\nDYS393,13\nDYS390,24').markers.DYS390[0],24);assert.throws(()=>selectTargetCSV('Marker,Value\nDYS393,13\nDYS393,14'),/مكرر/);});
 test('unknown marker-looking columns fail loudly instead of being dropped',()=>{
  assert.throws(()=>importProjectCSV(headers.replace('DYS458','DYS458x')+'\n'+row),/غير معروفة/);
- assert.throws(()=>selectTargetCSV('DYS393,DYS385a\n13,11'),/غير معروفة/);
+ assert.throws(()=>selectTargetCSV('DYS393,DYS385a\n13,11'),/غير مكتملة/);
+});
+test('split multi-copy columns (DYS385a/b) merge into one locus with both copies',()=>{
+ const h=headers.replace('DYS385','DYS385a,DYS385b'),r=row.replace('11-14','11,14');
+ const [rec]=importProjectCSV(h+'\n'+r);assert.deepEqual(rec.markers.DYS385,[11,14]);
+});
+test('a partially filled split locus fails loudly',()=>{
+ const h=headers.replace('DYS385','DYS385a,DYS385b'),r=row.replace('11-14','11,');
+ assert.throws(()=>importProjectCSV(h+'\n'+r),/ناقصة/);
 });
