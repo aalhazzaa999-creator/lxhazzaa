@@ -18,7 +18,14 @@ async function loadProjectReferences(){
  }catch(e){show(e.message,'error');}finally{projectReferenceLoading=false;}
 }
 $('loadProjectReferences').onclick=loadProjectReferences;
-$('projectLookupRun').onclick=async()=>{const kit=$('projectKitLookup').value.trim();$('projectLookupResult').textContent='';if(!kit||window.LXAuth?.getRole()!=='owner')return;const uid=window.LXAuth.getUser()?.id;const {data,error}=await window.LXAuth.client.from('lx_dna_project_reference').select('payload').eq('kit_id',kit).maybeSingle();if(window.LXAuth.getUser()?.id!==uid)return;$('projectLookupResult').textContent=error?'تعذر قراءة السجل الخاص':data?JSON.stringify(data.payload,null,2):'لا توجد عينة بهذا الرقم في الملفات المستوردة';};
+const privateToggle=document.createElement('label'),privateCheck=document.createElement('input');
+privateCheck.type='checkbox';privateCheck.autocomplete='off';privateToggle.append(privateCheck,' إظهار الأسماء');
+let lookupVersion=0;
+function resetNames(){lookupVersion++;privateCheck.checked=false;privateToggle.remove();$('projectLookupResult').textContent='';if(window.LXAuth?.getRole()==='owner')$('projectLookupRun').before(privateToggle);}
+document.addEventListener('lx-auth-change',resetNames);window.addEventListener('pageshow',resetNames);window.addEventListener('pagehide',resetNames);resetNames();
+privateCheck.onchange=()=>{$('projectLookupResult').textContent='';$('projectLookupRun').click();};
+$('projectKitLookup').addEventListener('input',()=>{lookupVersion++;$('projectLookupResult').textContent='';});
+$('projectLookupRun').onclick=async()=>{const version=++lookupVersion;const kit=$('projectKitLookup').value.trim();$('projectLookupResult').textContent='';if(!kit||window.LXAuth?.getRole()!=='owner')return;const uid=window.LXAuth.getUser()?.id;const {data,error}=await window.LXAuth.client.from('lx_dna_project_reference').select(privateCheck.checked?'kit_id,name:payload->>personalName':'kit_id').eq('kit_id',kit).maybeSingle();if(version!==lookupVersion||window.LXAuth.getUser()?.id!==uid||window.LXAuth.getRole()!=='owner')return;$('projectLookupResult').textContent=error?'تعذر قراءة السجل الخاص':data?[data.kit_id,privateCheck.checked&&data.name&&!data.name.includes('@')?data.name:''].filter(Boolean).join(' · '):'لا توجد عينة بهذا الرقم في الملفات المستوردة';};
 function refreshProjectReferences(){if(!window.LXAuth?.getUser()||window.LXAuth?.getRole()!=='owner'){if(projectReferenceOwner){stop();clearResult();refs.value='';projectReferenceOwner='';}$('projectLookupResult').textContent='';return;}if(!refs.value&&!projectReferenceLoading)loadProjectReferences();}
 document.addEventListener('lx-auth-change',refreshProjectReferences);window.addEventListener('load',refreshProjectReferences);
 function controlView(id){
