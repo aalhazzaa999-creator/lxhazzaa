@@ -1,6 +1,6 @@
 import {sampleReady} from './lxdna-sample-account.mjs';
 import {importProjectCSV,selectTargetCSV} from './lxdna-csv.mjs';
-import {parseSTR} from './lxdna-str-input.mjs';
+import {parseSTR,markerName} from './lxdna-str-input.mjs';
 const $=id=>document.getElementById(id),refs=$('predictorRefs'),target=$('predictorTarget'),run=$('predictorRun'),status=$('predictorResultStatus'),outcome=$('predictorOutcome'),detail=$('predictorDetail');
 let worker,lastResult;
 let projectReferenceOwner='',projectReferenceLoading=false;
@@ -52,7 +52,7 @@ $('predictorFile').addEventListener('change',async e=>{
 $('predictorTargetFile').addEventListener('change',async e=>{
  const f=e.target.files?.[0];if(!f)return;stop();clearResult();
  target.value='';$('targetPreview').hidden=true;$('targetPreviewText').textContent='';if(f.size>100000){show('ملف الفرد يتجاوز 100KB؛ اختر صف العينة فقط.','error');return;}
- try{const text=await f.text();const row=/\.json$/i.test(f.name)?parseSTR(text).target:selectTargetCSV(text,$('predictorKit').value);if(row.kitId&&$('predictorKit').value.trim()&&row.kitId!==$('predictorKit').value.trim())throw Error('رقم العينة في الملف يختلف عن الرقم المدخل؛ راجع الرقم والملف');target.value=JSON.stringify(row);$('targetPreviewText').textContent=JSON.stringify(row,null,2);$('targetPreview').hidden=false;$('predictorPanel').value='named';$('predictorLayoutLabel').hidden=true;if(row.kitId)$('predictorKit').value=row.kitId;show('قُرئت عينة واحدة محليًا؛ راجع رقمها وقيمها قبل التحليل.');}catch(e){show(e.message,'error');}
+ try{const text=await f.text();const row=/\.json$/i.test(f.name)?parseSTR(text).target:selectTargetCSV(text,$('predictorKit').value);if(row.kitId&&$('predictorKit').value.trim()&&row.kitId!==$('predictorKit').value.trim())throw Error('رقم العينة في الملف يختلف عن الرقم المدخل؛ راجع الرقم والملف');target.value=JSON.stringify(row);$('targetPreviewText').textContent=JSON.stringify(row,null,2);$('targetPreview').hidden=false;$('predictorPanel').value='named';$('predictorLayoutLabel').hidden=true;if(row.kitId)$('predictorKit').value=row.kitId;previewMarkers();show('قُرئت عينة واحدة محليًا؛ راجع رقمها وقيمها قبل التحليل.');}catch(e){show(e.message,'error');}
 });
 for(const id of ['predictorRefs','predictorTarget','predictorAncestor','predictorPanel','predictorLayout','predictorTree','predictorKit'])$(id).addEventListener('input',()=>{if(run.disabled){stop();show('توقف التحليل لتغير المدخلات؛ شغّله من جديد.');}clearResult();if(id==='predictorTarget'){$('targetPreview').hidden=true;}if(id==='predictorKit'&&!$('targetPreview').hidden){target.value='';$('targetPreview').hidden=true;$('predictorTargetFile').value='';show('تغير رقم العينة؛ أعد اختيار ملفها لضمان مطابقة القيم للرقم.');}});
 $('predictorCancel').onclick=()=>{stop();clearResult();show('أُلغي التحليل.');};
@@ -70,8 +70,9 @@ run.addEventListener('click',()=>{
   if(!data.ok){show(data.error,'error');return;}
   const r=data.result;lastResult=r;$('predictorExport').disabled=false;$('predictorExport').hidden=false;
   const labels={candidate:'مرشح للمراجعة',limited:'دعم محدود',unresolved:'غير محسوم'};
-  outcome.textContent=(r.proposedHaplogroup||'لا يوجد فرع مرجح')+' · '+labels[r.supportLevel];
-  show(`${r.input.format} · ${r.input.loci} موضعًا / ${r.input.slots} قراءة · ${r.referenceKits} مرجعًا مقبولًا · ${r.referenceCompared||0} قابلًا للمقارنة. ${r.commonAncestor?'السلف المشترك لأقرب النتائج: '+r.commonAncestor+'. ':''}درجة الدعم ليست نسبة دقة.`);
+  outcome.textContent='التحور المرجّح: '+(r.proposedHaplogroup||'غير محسوم')+' · '+labels[r.supportLevel];
+  if(r.commonAncestor){const ancestor=document.createElement('small');ancestor.style.display='block';ancestor.textContent='السلف المشترك لأقرب النتائج: '+r.commonAncestor;outcome.append(ancestor);}
+  show(`${r.input.format} · ${r.input.loci} موضعًا / ${r.input.slots} قراءة · ${r.referenceKits} مرجعًا مقبولًا · ${r.referenceCompared||0} قابلًا للمقارنة. درجة الدعم ليست نسبة دقة.`);
   $('predictorSource').textContent=`المصدر المصرّح به: ${r.source.title} · ${r.source.version} · ${r.source.date}. ${r.provenanceNotice}`;
   $('predictorWarnings').textContent=[r.reviewNote,...r.input.warnings,...r.warnings, ...(r.excludedCount?[r.excludedCount+' سجلًا مستبعدًا أو غير صالح؛ راجع تفاصيل المقارنة.']:[])].join(' · ');
   const table=document.createElement('table'),head=document.createElement('thead');
@@ -81,7 +82,42 @@ run.addEventListener('click',()=>{
   detail.textContent=JSON.stringify(r,null,2);
  document.dispatchEvent(new CustomEvent('lx-dna-result',{detail:r}));
  };
- let text=target.value;try{if(!text.trim().startsWith('{')&&/kit(?:id| number)?|sample.?id|marker[,;\t]|locus[,;\t]/i.test(text.split(/\r?\n/)[0]))text=JSON.stringify(selectTargetCSV(text,$('predictorKit').value));}catch(e){stop();show(e.message,'error');return;}
+ let text;try{text=currentMarkers().normalizedText;}catch(e){stop();show(e.message,'error');return;}
  worker.postMessage({text,references:refs.value,ancestor:$('predictorAncestor').value,panel:$('predictorPanel').value,layout:$('predictorLayout').value,tree:$('predictorTree').value,kitId:$('predictorKit').value});
 });
 
+
+function readMarkers(raw,panel,layout,kit){
+ let t=raw.replace(/\r\n?/g,'\n').replace(/^\n+|\n+$/g,'');
+ if(!t.trimStart().startsWith('{')){
+  t=t.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/،/g,',');
+  const lines=t.split('\n');
+  if(/kit(?:id| number)?|sample.?id|marker[,;\t]|locus[,;\t]/i.test(lines[0]))t=JSON.stringify(selectTargetCSV(t,kit));
+  else if(panel==='named'){
+   const cells=l=>l.split(/[\t,;]/).map(x=>x.trim());
+   if(lines.length===2&&/[\t,;]/.test(lines[0])&&cells(lines[0]).every(markerName)){
+    const keys=cells(lines[0]),vals=cells(lines[1]);
+    if(keys.length!==vals.length)throw Error('عدد الخانات لا يطابق العناوين؛ ضع 0 مكان المفقود.');
+    t=keys.map((k,i)=>k+'='+(vals[i]||'0')).join('\n');
+   }else if(lines.every(l=>/^[\w.-]+\s+[\d./?-]+$/i.test(l.trim())&&markerName(l.trim().split(/\s/)[0])))t=lines.map(l=>l.trim().replace(/\s+/,'=')).join('\n');
+   else t=t.replace(/\s+(?=[A-Za-z][\w.-]*\s*[:=])/g,'\n');
+  }else if(/(?:^|[\t,;])[ ]*(?:[\t,;]|$)/m.test(t))throw Error('خانة فارغة في القيم المرتبة. ضع 0 مكانها للحفاظ على ترتيب الماركرات.');
+ }
+ return {...parseSTR(t,{panel,layout}),normalizedText:t};
+}
+function currentMarkers(){return readMarkers(target.value,$('predictorPanel').value,$('predictorLayout').value,$('predictorKit').value)}
+const review=$('targetPreview'),grid=$('targetPreviewText'),heading=review.querySelector('summary');
+function previewMarkers(){
+ grid.replaceChildren();review.hidden=!target.value.trim();if(review.hidden)return;
+ review.open=true;
+ try{
+  const r=currentMarkers(),rows=Object.entries(r.target.markers);
+  heading.textContent='مراجعة القيم · '+r.loci+' موضعًا · '+r.slots+' قراءة · '+(rows.length-r.loci)+' مفقود';
+  grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px;max-height:16rem;overflow:auto;white-space:normal';
+  for(const [name,v] of rows){
+   const cell=document.createElement('span');cell.style.cssText='padding:7px;border:1px solid currentColor;border-radius:6px;overflow-wrap:anywhere';
+   cell.textContent=name+' : '+(v?v.join('-'):'—');grid.append(cell);
+  }
+ }catch(e){heading.textContent='راجع الإدخال قبل التنبؤ';grid.style.cssText='white-space:pre-wrap';grid.textContent=e.message;}
+}
+for(const id of ['predictorTarget','predictorPanel','predictorLayout'])$(id).addEventListener('input',previewMarkers);
