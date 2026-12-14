@@ -36,9 +36,12 @@ function controlView(id){
 for(const link of document.querySelectorAll('[data-control-view]'))link.addEventListener('click',e=>{e.preventDefault();controlView(link.dataset.controlView);});
 
 function inputMode(paste){
+ if(!paste&&!$('predictorTargetFile').files.length){target.value='';$('targetPreview').hidden=true;}
+ if(paste&&$('predictorTargetFile').files.length){$('predictorTargetFile').value='';$('predictorTargetFile').dispatchEvent(new Event('change'));}
+ stop();clearResult();
  $('predictorFileArea').hidden=paste;$('predictorPasteArea').hidden=!paste;
  for(const [id,active] of [['predictorFileMode',!paste],['predictorPasteMode',paste]]){const b=$(id);b.setAttribute('aria-pressed',String(active));b.classList.toggle('secondary',!active);}
- if(paste)target.focus();
+ run.textContent=paste?'تحليل بلا حفظ':'تنبّأ واحفظ';if(paste)target.focus();
 }
 $('predictorFileMode').onclick=()=>inputMode(false);$('predictorPasteMode').onclick=()=>inputMode(true);
 $('predictorPanel').addEventListener('change',()=>{$('predictorLayoutLabel').hidden=$('predictorPanel').value==='named';});
@@ -67,7 +70,7 @@ $('predictorClear').onclick=()=>{stop();clearResult();target.value='';$('targetP
 $('predictorTemplate').onclick=()=>download({schemaVersion:1,source:{title:'',url:'https://',version:'',date:'YYYY-MM-DD'},records:[{kitId:'',haplogroup:'',snpVerified:false,markers:{DYS393:13,DYS390:24}}]},'LXDNA-reference-template.json');
 $('predictorExport').onclick=()=>{if(lastResult)download({...lastResult,exportedAt:new Date().toISOString()},'LXDNA-STR-review.json');};
 run.addEventListener('click',()=>{
- if(!sampleReady())return;
+ const localOnly=!$('predictorPasteArea').hidden;if(!localOnly&&!sampleReady())return;
  clearResult();if(!target.value.trim()){show('أضف ملف النتيجة أو الصق قيم STR أولًا.','error');return;}if(!refs.value.trim()){show('التنبؤ غير متاح لهذه الجلسة: لم يُجهّز مرجع المقارنة المعتمد بعد. لم تُحفظ أو تُنشر عينة.','error');return;}if(target.value.length>100000||refs.value.length>5*1024*1024){show('حجم الإدخال أكبر من الحد المدعوم.','error');return;}
  run.disabled=true;$('predictorCancel').hidden=false;show('جارٍ قراءة الإدخال وتحميل المشجرة العامة والمقارنة محليًا…');
  worker??=new Worker('/assets/lxdna-predictor-worker.js?v=str-neighbors-1.2.1');
@@ -87,7 +90,7 @@ run.addEventListener('click',()=>{
   const body=document.createElement('tbody');for(const a of r.alternatives){const row=document.createElement('tr');for(const value of [a.branch,a.kits,a.distance,a.overlap]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}body.append(row);}table.append(body);$('predictorAlternatives').append(table);
   for(const node of r.treePath){const a=document.createElement('a');a.textContent=node;a.dir='ltr';a.href='/lxdnatree/?dna=y&mutation='+encodeURIComponent(node);a.target='_blank';a.rel='noopener noreferrer';$('predictorPath').append(a);}
   detail.textContent=JSON.stringify(r,null,2);
- document.dispatchEvent(new CustomEvent('lx-dna-result',{detail:r}));
+ if(!localOnly)document.dispatchEvent(new CustomEvent('lx-dna-result',{detail:r}));
  };
  let text;try{text=currentMarkers().normalizedText;}catch(e){stop();show(e.message,'error');return;}
  worker.postMessage({text,references:refs.value,ancestor:$('predictorAncestor').value,panel:$('predictorPanel').value,layout:$('predictorLayout').value,tree:$('predictorTree').value,kitId:$('predictorKit').value});
@@ -128,3 +131,72 @@ function previewMarkers(){
  }catch(e){heading.textContent='راجع الإدخال قبل التنبؤ';grid.style.cssText='white-space:pre-wrap';grid.textContent=e.message;}
 }
 for(const id of ['predictorTarget','predictorPanel','predictorLayout'])$(id).addEventListener('input',previewMarkers);
+
+// LX owner research workspace. No automatic saving or publication.
+const lab=document.createElement('section');
+lab.className='lx-str-pro';lab.hidden=true;
+lab.innerHTML=`<style>
+.lx-str-pro{background:linear-gradient(125deg,#102f29,#091913);color:#f8f2dd;border:1px solid #bca36b77;border-radius:20px;padding:clamp(14px,3vw,26px);margin:18px 0;line-height:1.8;overflow-wrap:anywhere}
+.lx-str-pro [hidden]{display:none!important}.lx-str-pro h3,.lx-str-pro strong{color:#ead19a;margin:0}.lx-str-pro .lx-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.lx-str-pro button,.lx-str-pro a{font:inherit;border:1px solid #d7bf8544;background:#ffffff09;color:#faf4df;padding:7px 13px;border-radius:12px;cursor:pointer;text-decoration:none}
+.lx-str-pro button[aria-pressed=true],.lx-str-pro button[data-act="run"]{background:#e5c68d;color:#13291f}.lx-str-pro button:disabled{opacity:.45}
+.lx-str-pro article{border-inline-start:2px solid #d6b978;padding:4px 12px;flex:1;min-width:125px}.lx-str-pro bdi{display:block;font-size:1.15rem;color:#ffe1a6}.lx-str-pro summary{cursor:pointer}.lx-str-pro .lx-match{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;border-bottom:1px solid #edd19633;padding:7px 0;font-size:.9rem}
+</style><small dir="ltr">LXDNA　/　Y-STR</small><h3>مختبر المطابقات</h3>
+<div class="lx-row"><button type="button" data-act="run">تحليل خاص بلا حفظ</button><button type="button" data-act="lookup">استدعاء برقم العينة</button><button type="button" data-act="cancel">إيقاف</button></div>
+<div role="status">أدخل رقم العينة وقيمها أو استدعها من مرجع LX. يُستبعد رقمها عند المقارنة.</div><div data-output></div>`;
+run.parentElement.before(lab);
+const note=lab.querySelector('[role=status]'),output=lab.querySelector('[data-output]');
+let labWorker,labJob=0,labUID;
+function resetLab(){
+ labJob++;labWorker?.terminate();labWorker=null;output.replaceChildren();note.textContent='المقارنة خاصة ولا تُحفظ. يتم استبعاد رقم العينة نفسها.';
+ const uid=window.LXAuth?.getUser()?.id;
+ lab.hidden=!uid||window.LXAuth.getRole()!=='owner';labUID=uid;
+}
+function tag(parent,name,text,cls){const el=document.createElement(name);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el}
+function displayLab(r){
+ output.replaceChildren();note.textContent=r.typed+' موضعًا صالحًا · '+r.count.toLocaleString('ar-SA')+' مرجعًا مشتركًا في ٧٠٪ من المواضع على الأقل';
+ if(!r.near.length){note.textContent='لا توجد مراجع كافية ضمن النطاق المختار.';return}
+ const row=tag(output,'div','','lx-row');
+ for(const [title,value] of [['المحافظ',r.common],['أقرب العينات',r.candidate],['بأوزان تقديرية',r.alt]]){
+ const a=tag(row,'article',title);tag(a,'bdi',value||'غير محسوم')}
+ tag(output,'small','ترجيح STR فقط. المحافظ يتطلب ٩٠٪ من وزن التصويت، والآخران ٧٠٪. ليست هذه نسب دقة. الأوزان تقديرية من بيانات المرجع.');
+ const tabs=tag(output,'div','','lx-row'),pane=tag(output,'div','');
+ const link=(p,v)=>{const a=tag(p,'a',v);a.dir='ltr';a.href='/lxdnatree/?dna=y&mutation='+encodeURIComponent(v);a.target='_blank';a.rel='noopener noreferrer'};
+ for(const title of ['المطابقات','مسار التحور','توزيع الفروع']){
+  const b=tag(tabs,'button',title);b.type='button';b.onclick=()=>{
+   for(const n of tabs.children)n.setAttribute('aria-pressed',String(n===b));pane.replaceChildren();
+   if(title==='المطابقات'){
+    const h=tag(pane,'div','','lx-match');for(const v of ['العينة','التحور','المشترك · متوسط الفرق'])tag(h,'strong',v);
+    for(const x of r.near){const d=tag(pane,'div','','lx-match');tag(d,'span',x.kit).dir='ltr';link(d,x.branch);tag(d,'span',x.n+' · '+x.d).dir='ltr'}
+   }else if(title==='مسار التحور'){const p=tag(pane,'div','','lx-row');for(const v of r.route)link(p,v);if(!r.route.length)p.textContent='لم يُحسم مسار مشترك.'}
+   else{const m=new Map();for(const x of r.near)m.set(x.branch,(m.get(x.branch)||0)+1);for(const [v,n] of [...m].sort((a,b)=>b[1]-a[1])){const d=tag(pane,'div','','lx-row');link(d,v);const bar=tag(d,'progress','');bar.max=r.near.length;bar.value=n;tag(d,'span',String(n))}}
+  };
+ }tabs.firstChild.click();
+}
+async function labAction(action){
+ resetLab();if(action==='cancel'||lab.hidden)return;
+ const job=labJob,uid=labUID,kit=$('predictorKit').value.trim();
+ if(!kit){note.textContent='أدخل رقم العينة أولًا.';return}
+ try{
+ const request=action==='lookup'?{lookup:kit}:{kit,input:currentMarkers().target,ancestor:$('predictorAncestor').value};
+ note.textContent='جارٍ تحميل مرجع LX الخاص والتحقق منه…';
+ const {lxReference}=await import('./lx-owner-source.mjs');const bytes=await lxReference();
+ if(job!==labJob||uid!==window.LXAuth.getUser()?.id)return;
+ const w=labWorker=new Worker('/assets/lx-str-lab.mjs',{type:'module'});
+ w.onerror=()=>{if(job===labJob)note.textContent='تعذّر تشغيل المختبر.';w.terminate()};
+ w.onmessage=({data})=>{
+ if(job!==labJob||uid!==window.LXAuth.getUser()?.id||window.LXAuth.getRole()!=='owner'){w.terminate();return}
+ if(data.ready){note.textContent='جارٍ فحص '+data.ready+' مرجعًا…';w.postMessage(request);return}
+ w.terminate();labWorker=null;
+ if(data.error){note.textContent=data.error;return}
+ if(data.lookup){$('predictorTargetFile').value='';$('predictorTargetFile').dispatchEvent(new Event('change'));$('predictorPanel').value='named';$('predictorLayoutLabel').hidden=true;target.value=JSON.stringify({kitId:data.lookup,markers:data.markers});$('predictorKit').value=data.lookup;inputMode(true);target.dispatchEvent(new Event('input'));note.textContent='استُدعيت القيم المتوافقة فقط. راجعها ثم اختر التحليل الخاص.';return}
+ displayLab(data.report);
+ };
+ w.postMessage({bytes},[bytes.buffer]);
+ }catch(e){if(job===labJob)note.textContent=e.message}
+}
+for(const b of lab.querySelectorAll('[data-act]'))b.onclick=()=>labAction(b.dataset.act);
+for(const id of ['predictorKit','predictorTarget','predictorTargetFile','predictorAncestor','predictorLayout','predictorPanel','sampleKind'])$(id).addEventListener('input',resetLab);
+$('predictorClear').addEventListener('click',resetLab);
+document.addEventListener('lx-auth-change',resetLab);window.addEventListener('pagehide',resetLab);window.addEventListener('pageshow',resetLab);resetLab();
+document.querySelector('.predictor-method').hidden=false;$('predictorOptions').hidden=false;
