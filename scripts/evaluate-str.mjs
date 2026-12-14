@@ -18,10 +18,35 @@ export function evaluateReferences(references){
  }
  return {schemaVersion:1,version:PREDICTOR_VERSION,method:'leave-one-validation-group-out',targets:references.length,groups:groups.size,counts,rows,notice:'Ancestor-only predictions, beyond-known-truth predictions and unresolved cases are separate from exact terminal matches. Group labels and SNP truth require independent review; this report is not calibrated probability.'};
 }
+/** Aggregate metrics from an evaluateReferences() result. Pure; no identifiers in output.
+ * final-mutation accuracy: proposed terminal equals truth terminal.
+ * parent-path accuracy: proposed path is an ancestor-or-equal of truth (supportedAncestor or exactTerminal).
+ * side-branch error: status wrongBranch. unresolved: no proposal.
+ * Rates use targets as denominator, so unresolved counts against accuracy and is reported separately.
+ */
+export function summarizeEvaluation(result){
+ if(!result||typeof result.targets!=='number'||result.targets<1||!result.counts)throw Error('Evaluation result required');
+ const c=result.counts,n=result.targets,rate=x=>n?Math.round(x/n*10000)/100:0;
+ const perBranch={};
+ for(const row of result.rows||[]){const key=String(row.truth??'').split(/[-.]/)[0]||'unknown';perBranch[key]??={targets:0,exactTerminal:0,wrongBranch:0,unresolved:0};const b=perBranch[key];b.targets++;if(row.status==='exactTerminal')b.exactTerminal++;if(row.status==='wrongBranch')b.wrongBranch++;if(row.status==='unresolved')b.unresolved++;}
+ for(const b of Object.values(perBranch)){b.finalMutationAccuracyPct=b.targets?Math.round(b.exactTerminal/b.targets*10000)/100:0;}
+ return {
+  targets:n,
+  groups:result.groups,
+  finalMutationAccuracyPct:rate(c.exactTerminal),
+  parentPathAccuracyPct:rate((c.exactTerminal||0)+(c.supportedAncestor||0)),
+  wrongBranchPct:rate(c.wrongBranch),
+  unresolvedPct:rate(c.unresolved),
+  beyondKnownTruthPct:rate(c.beyondKnownTruth),
+  byTopBranch:perBranch,
+  notice:'Measured on the supplied reviewed reference set only. Not a general accuracy claim.',
+ };
+}
+
 if(process.argv[1]&&path.resolve(process.argv[1])===path.resolve(new URL(import.meta.url).pathname)){
  const [input,output]=process.argv.slice(2);if(!input||!output)throw Error('Usage: node scripts/evaluate-str.mjs authorized-reference.json local-report.json');
  const bundle=JSON.parse(fs.readFileSync(input));if(bundle.schemaVersion!==1||!bundle.source?.title||!bundle.source?.url||!Array.isArray(bundle.records))throw Error('Versioned source bundle required');
  const ft=JSON.parse(fs.readFileSync('public/data/phylogeny/ftdna-reference.json'));const index=Core.build({id:'Y-ROOT'},{foreign:ft}).foreign;const bound=bindReferences(bundle.records,index);
  if(bound.excluded.length)throw Error('Resolve excluded/ambiguous SNP references before evaluating; '+bound.excluded.length+' excluded');
- const result=evaluateReferences(bound.references);fs.writeFileSync(output,JSON.stringify({...result,source:bundle.source,treeSource:ft.metadata},null,2)+'\n');console.log(JSON.stringify({targets:result.targets,groups:result.groups,counts:result.counts}));
+ const result=evaluateReferences(bound.references);const summary=summarizeEvaluation(result);fs.writeFileSync(output,JSON.stringify({...result,summary,source:bundle.source,treeSource:ft.metadata},null,2)+'\n');console.log(JSON.stringify(summary));
 }
